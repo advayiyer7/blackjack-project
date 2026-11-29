@@ -50,6 +50,15 @@ class TestLetterbox:
 
 
 class TestDecode:
+    @pytest.mark.parametrize(
+        "shape",
+        [(1, 4 + N_CLASSES), (1, 4 + N_CLASSES, 1, 1)],
+    )
+    def test_wrong_output_rank_raises_clear_error(self, shape):
+        out = np.zeros(shape, dtype=np.float32)
+        with pytest.raises(ValueError, match="unexpected detector output shape"):
+            decode_predictions(out, 1.0, (0, 0), (845, 1200), 0.8, 0.6)
+
     def test_decodes_box_back_into_frame_coordinates(self):
         frame_shape = (845, 1200)
         _, ratio, pad = letterbox(np.zeros((*frame_shape, 3), np.uint8), 1280)

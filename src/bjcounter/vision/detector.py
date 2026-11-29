@@ -135,7 +135,7 @@ def decode_predictions(
     per-class scores (already sigmoid-ed in the v8 export).
     """
     expected_rows = 4 + len(CLASS_NAMES)
-    if output.shape[:2] != (1, expected_rows):
+    if output.ndim != 3 or output.shape[:2] != (1, expected_rows):
         raise ValueError(
             f"unexpected detector output shape {output.shape}; "
             f"expected (1, {expected_rows}, N) — wrong weights for this class list?"
