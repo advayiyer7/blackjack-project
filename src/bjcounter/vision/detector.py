@@ -140,6 +140,8 @@ def decode_predictions(
             f"unexpected detector output shape {output.shape}; "
             f"expected (1, {expected_rows}, N) — wrong weights for this class list?"
         )
+    if not np.isfinite(output).all():
+        raise ValueError("non-finite detector output — reject the whole frame")
     arr = output[0].T  # (N, 4+nc)
     if arr.shape[0] == 0:
         return ()

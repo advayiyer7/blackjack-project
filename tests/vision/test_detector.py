@@ -50,6 +50,19 @@ class TestLetterbox:
 
 
 class TestDecode:
+    @pytest.mark.parametrize("bad_value", [float("nan"), float("inf"), -float("inf")])
+    def test_nonfinite_class_score_rejects_whole_frame(self, bad_value):
+        out = raw_output([(100, 100, 67, 94, 0, 0.95)])
+        out[0, 4 + 1, 0] = bad_value
+        with pytest.raises(ValueError, match="non-finite"):
+            decode_predictions(out, 1.0, (0, 0), (845, 1200), 0.8, 0.6)
+
+    def test_nonfinite_box_coordinate_rejects_whole_frame(self):
+        out = raw_output([(100, 100, 67, 94, 0, 0.95)])
+        out[0, 0, 0] = float("nan")
+        with pytest.raises(ValueError, match="non-finite"):
+            decode_predictions(out, 1.0, (0, 0), (845, 1200), 0.8, 0.6)
+
     @pytest.mark.parametrize(
         "shape",
         [(1, 4 + N_CLASSES), (1, 4 + N_CLASSES, 1, 1)],
