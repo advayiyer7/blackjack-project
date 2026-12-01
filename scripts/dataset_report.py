@@ -8,10 +8,17 @@ from __future__ import annotations
 import argparse
 import json
 import tempfile
+from collections.abc import Iterable
 from datetime import date
 from pathlib import Path
 
-from bjcounter.vision.autolabel import CLASS_NAMES, analyze_session
+from bjcounter.vision.autolabel import (
+    CLASS_NAMES,
+    CardHit,
+    analyze_session,
+    player_hand_clusters,
+)
+from bjcounter.vision.dataset import RealFrame, iter_real_frames
 
 REPO = Path(__file__).resolve().parents[1]
 RAW = REPO / "data" / "raw"
@@ -75,16 +82,18 @@ def analyze_real_sessions(limit: int | None) -> list[dict]:
     return reports
 
 
-def aggregate(reports: list[dict]) -> tuple[int, dict[str, int], dict[int, int]]:
+def aggregate(frames: Iterable[RealFrame]) -> tuple[int, dict[str, int], dict[int, int]]:
+    """Count the same curated real frames that export and evaluation consume."""
     totals = dict.fromkeys(CLASS_NAMES, 0)
     hands = dict.fromkeys((0, 1, 2, 3, 4), 0)
     valid = 0
-    for r in reports:
-        valid += r["frames_valid"]
-        for name, count in r["class_counts"].items():
-            totals[name] += count
-        for k, v in r["hand_histogram"].items():
-            hands[k] += v
+    for frame in frames:
+        valid += 1
+        hits = [CardHit(*hit) for hit in frame.hits]
+        for hit in hits:
+            totals[hit.name] += 1
+        clusters = min(player_hand_clusters(hits, frame.scale, frame.frame_h), 4)
+        hands[clusters] += 1
     return valid, totals, hands
 
 
@@ -108,13 +117,13 @@ def render_report(
         f" of 53" + (f" — {sorted(train_below)}" if train_below else ""),
         "\n## Val/test pool (real captures, data/raw/)\n",
         f"- Sessions analyzed: {len(reports)}",
-        f"- Valid frames (cumulative): **{valid}** / target ~{TARGET_FRAMES}",
+        f"- Curated valid frames (exported to val/test): **{valid}** / target ~{TARGET_FRAMES}",
         f"- Card instances total: {sum(totals.values())}",
         f"- Classes below the {TARGET_PER_CLASS}-instance gate: **{len(below)}** of 53",
         f"- Player-hand layout coverage (frames): 1 hand={hands[1]}, 2 hands={hands[2]}, "
         f"3 hands={hands[3]}, 4 hands={hands[4]}",
         "\n## Per-session (real captures)\n",
-        "| Session | Scale | Frames | Valid | Skipped | Mean score | Min score |",
+        "| Session | Scale | Frames | Auto-labeled valid | Skipped | Mean score | Min score |",
         "|---|---|---|---|---|---|---|",
     ]
     for r in reports:
@@ -155,14 +164,14 @@ def main() -> None:
     args = parser.parse_args()
 
     reports = analyze_real_sessions(args.limit)
-    valid, totals, hands = aggregate(reports)
+    valid, totals, hands = aggregate(iter_real_frames(RAW))
     synth_frames, synth_counts = tally_synthetic()
     train_below = sum(1 for c in synth_counts.values() if c < TARGET_PER_CLASS)
 
     report_md = render_report(reports, valid, totals, hands, synth_frames, synth_counts)
     (REPO / "data" / "REPORT.md").write_text(report_md, encoding="utf-8")
     print(
-        f"\nreport -> data/REPORT.md | real valid frames {valid}, "
+        f"\nreport -> data/REPORT.md | curated real valid frames {valid}, "
         f"synthetic frames {synth_frames}, train classes below gate: {train_below}"
     )
 

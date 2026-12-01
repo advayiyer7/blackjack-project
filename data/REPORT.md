@@ -2,6 +2,9 @@
 
 Generated 2026-07-06 by scripts/dataset_report.py.
 
+Historical snapshot: these real-capture totals predate curated exclusions. Rerun the
+report with the local `data/raw/` sessions to measure the usable val/test pool.
+
 ## Training pool (synthetic, data/synthetic/)
 
 - Frames: **401** (regenerable — see synth_meta.json for the seed)

@@ -9,6 +9,9 @@ from pathlib import Path
 import pytest
 from scripts import dataset_report
 
+from bjcounter.vision.autolabel import CLASS_NAMES
+from bjcounter.vision.dataset import iter_real_frames
+
 
 def setup_session(tmp_path, monkeypatch):
     session = tmp_path / "raw" / "session_test"
@@ -85,3 +88,34 @@ def test_invalid_frame_limit_does_not_replace_session_labels(tmp_path, monkeypat
 
     assert exc.value.code == 2
     assert labels.read_text(encoding="utf-8") == '{"previous": true}'
+
+
+def test_aggregate_uses_only_frames_exported_to_val_and_test(tmp_path):
+    session = tmp_path / "session_one"
+    session.mkdir()
+    frames = {
+        "frame_00000.png": [[0, 100, 400, 0.99]],
+        "frame_00001.png": [[1, 100, 400, 0.99], [2, 300, 400, 0.99]],
+        "frame_00002.png": [[3, 100, 400, 0.99]],
+    }
+    (session / "session_meta.json").write_text(
+        json.dumps({"region": [0, 0, 960, 676]}), encoding="utf-8"
+    )
+    (session / "detections.json").write_text(
+        json.dumps({"scale": 1.0, "detections": frames}), encoding="utf-8"
+    )
+    (session / "exclude.json").write_text(
+        json.dumps({"frame_00001.png": "mid-animation"}), encoding="utf-8"
+    )
+    for name in frames:
+        (session / name).write_bytes(b"png-stub")
+
+    valid, counts, hands = dataset_report.aggregate(iter_real_frames(tmp_path))
+
+    assert valid == 2
+    assert sum(counts.values()) == 2
+    assert counts[CLASS_NAMES[0]] == 1
+    assert counts[CLASS_NAMES[1]] == 0
+    assert counts[CLASS_NAMES[3]] == 1
+    assert hands[1] == 2
+    assert hands[2] == 0
