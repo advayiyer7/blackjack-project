@@ -7,6 +7,7 @@ Runs the project's own pre/post-processing (vision/detector.OnnxYoloDetector) â€
 Colab numbers are indicative, these are authoritative. Gates (BUILD-GUIDE M4):
 
     mAP50 >= 0.99        per-rank recall >= 0.995 (at --conf)        < 100 ms/frame CPU
+    No confident false positives for classes absent from the held-out ground truth.
 
 Writes models/metrics.json and exits non-zero if any gate fails. Ground truth comes
 from the auto-labeler detections, minus human-verified transient exclusions
@@ -69,7 +70,9 @@ def main() -> None:
     # latency gate must measure the DEPLOYED configuration â€” at 0.001 conf the pure-
     # Python NMS chews through hundreds of background anchors and would report a
     # spurious latency FAIL that has nothing to do with real inference cost.
-    sweeper = OnnxYoloDetector(args.onnx, imgsz=args.imgsz, conf_threshold=SWEEP_CONF)
+    sweeper = OnnxYoloDetector(
+        args.onnx, imgsz=args.imgsz, conf_threshold=min(SWEEP_CONF, args.conf)
+    )
     deployed = OnnxYoloDetector(args.onnx, imgsz=args.imgsz, conf_threshold=args.conf)
     imgsz = sweeper.imgsz  # resolved from the model when --imgsz omitted
     per_class_records: dict[str, list[tuple[float, bool]]] = defaultdict(list)
@@ -134,6 +137,7 @@ def main() -> None:
         "map50": map50 >= GATE_MAP50,
         "per_rank_recall": not missing_ranks and min(rank_recall.values()) >= GATE_RANK_RECALL,
         "latency": latency_ms < GATE_LATENCY_MS,
+        "absent_class_fp": not unscored_fp,
     }
     metrics = {
         "onnx": args.onnx.name,
@@ -167,7 +171,7 @@ def main() -> None:
     )
     if unscored_fp:
         print(
-            f"WARNING: confident detections of classes absent from this split "
+            f"FAIL: confident detections of classes absent from this split "
             f"(unscored by mAP): {unscored_fp}"
         )
     if missing_ranks:
