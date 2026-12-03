@@ -3,6 +3,7 @@
 Usage (from repo root, venv active):
     python scripts/capture_session.py            # auto-locate the table, then capture
     python scripts/capture_session.py --region X,Y,W,H   # skip auto-location
+    python scripts/capture_session.py --region=-960,0,960,676  # negative monitor origin
 
 Flow: switch to the browser showing the trainer, the script finds the 960x640 felt on
 screen (any scale), saves a preview crop for you to confirm, then captures the region every
@@ -44,13 +45,26 @@ def positive_interval(value: str) -> float:
     return interval
 
 
+def parse_region(value: str) -> tuple[int, int, int, int]:
+    """Read absolute screen coordinates; only width and height must be positive."""
+    try:
+        parts = tuple(int(part) for part in value.split(","))
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("region must be X,Y,W,H integers") from exc
+    if len(parts) != 4 or parts[2] <= 0 or parts[3] <= 0:
+        raise argparse.ArgumentTypeError("region must be X,Y,W,H with positive W,H")
+    return parts
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--interval", type=positive_interval, default=0.5, help="seconds between grabs"
     )
     parser.add_argument("--out", type=Path, default=REPO / "data" / "raw")
-    parser.add_argument("--region", type=str, default=None, help="manual X,Y,W,H (absolute px)")
+    parser.add_argument(
+        "--region", type=parse_region, default=None, help="manual X,Y,W,H (absolute px)"
+    )
     return parser.parse_args()
 
 
@@ -113,22 +127,25 @@ def main() -> None:
 
     grabber = Grabber()
     try:
-        session_dir = args.out / f"session_{datetime.now():%Y%m%d_%H%M%S}"
-        session_dir.mkdir(parents=True, exist_ok=True)
-
-        if args.region:
-            x, y, w, h = (int(v) for v in args.region.split(","))
-            region, scale = (x, y, w, h), w / 960
+        if args.region is not None:
+            region, scale = args.region, args.region[2] / 960
         else:
             region, scale = locate_region(grabber)
+
+        session_dir = args.out / f"session_{datetime.now():%Y%m%d_%H%M%S}"
+        session_dir.mkdir(parents=True, exist_ok=True)
 
         while not confirm_preview(grabber, region, session_dir):
             raw = input(
                 "Enter region manually as X,Y,W,H (or blank to retry auto-locate): "
             ).strip()
             if raw:
-                x, y, w, h = (int(v) for v in raw.split(","))
-                region, scale = (x, y, w, h), w / 960
+                try:
+                    region = parse_region(raw)
+                except argparse.ArgumentTypeError as exc:
+                    print(f"Invalid region: {exc}")
+                    continue
+                scale = region[2] / 960
             else:
                 region, scale = locate_region(grabber)
 
