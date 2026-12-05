@@ -5,10 +5,12 @@ against the real trainer sprites (data/assets/, gitignored) is skipped when abse
 from __future__ import annotations
 
 import random
+import sys
 from pathlib import Path
 
 import numpy as np
 import pytest
+from scripts import make_synthetic
 from scripts.make_synthetic import render_all
 
 from bjcounter.vision.autolabel import BACK_CLASS, CLASS_NAMES, detect_cards, load_templates
@@ -29,6 +31,29 @@ from bjcounter.vision.synthesize import (
 REPO = Path(__file__).resolve().parents[2]
 DECK_PNG = REPO / "data" / "assets" / "deck.png"
 TABLE_PNG = REPO / "data" / "assets" / "table.png"
+
+
+@pytest.mark.parametrize("value", ["0", "-1", "not-an-int"])
+def test_invalid_class_target_preserves_existing_pool(tmp_path, monkeypatch, value):
+    image = tmp_path / "images" / "frame_00000.png"
+    label = tmp_path / "labels" / "frame_00000.txt"
+    image.parent.mkdir()
+    label.parent.mkdir()
+    image.write_bytes(b"prior image")
+    label.write_text("0 0.5 0.5 0.1 0.1\n", encoding="utf-8")
+    monkeypatch.setattr(
+        sys, "argv", ["make_synthetic.py", "--per-class", value, "--out", str(tmp_path)]
+    )
+    monkeypatch.setattr(
+        make_synthetic.cv2, "imread", lambda *_: pytest.fail("generation started")
+    )
+
+    with pytest.raises(SystemExit) as exc:
+        make_synthetic.main()
+
+    assert exc.value.code == 2
+    assert image.read_bytes() == b"prior image"
+    assert label.read_text(encoding="utf-8") == "0 0.5 0.5 0.1 0.1\n"
 
 
 @pytest.fixture(scope="module")

@@ -33,9 +33,21 @@ ASSETS = REPO / "data" / "assets"
 OUT = REPO / "data" / "synthetic"
 
 
+def positive_class_target(value: str) -> int:
+    try:
+        target = int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("per-class must be a positive integer") from exc
+    if target <= 0:
+        raise argparse.ArgumentTypeError("per-class must be a positive integer")
+    return target
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--per-class", type=int, default=80, help="min instances per class")
+    parser.add_argument(
+        "--per-class", type=positive_class_target, default=80, help="min instances per class"
+    )
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument(
         "--background-pct",
