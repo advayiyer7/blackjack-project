@@ -1,6 +1,9 @@
 """Analyze all capture sessions and write the dataset progress report (data/REPORT.md).
 
 Usage: python scripts/dataset_report.py [--limit N]
+
+--limit previews the first N frames per session without replacing the full
+session labels or progress report.
 """
 
 from __future__ import annotations
@@ -64,7 +67,7 @@ def tally_synthetic() -> tuple[int, dict[str, int]]:
 
 
 def analyze_real_sessions(limit: int | None) -> list[dict]:
-    """Template-match every capture session; persist per-session detections.json."""
+    """Template-match sessions; persist labels only for a complete analysis."""
     reports = []
     for session_dir in sorted(RAW.glob("session_*")):
         if not (session_dir / "session_meta.json").exists():
@@ -74,7 +77,8 @@ def analyze_real_sessions(limit: int | None) -> list[dict]:
         print(f"analyzing {session_dir.name}...", flush=True)
         report = analyze_session(session_dir, DECK, limit=limit)
         reports.append(report)
-        write_labels_atomic(session_dir / "detections.json", report)
+        if limit is None:
+            write_labels_atomic(session_dir / "detections.json", report)
         print(
             f"  valid {report['frames_valid']}/{report['frames_total']} "
             f"(skipped {report['frames_skipped']}), mean score {report['mean_score']:.3f}"
@@ -159,11 +163,17 @@ def render_report(
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument(
-        "--limit", type=positive_frame_limit, default=None, help="frames per session cap"
+        "--limit",
+        type=positive_frame_limit,
+        default=None,
+        help="preview first N frames per session",
     )
     args = parser.parse_args()
 
     reports = analyze_real_sessions(args.limit)
+    if args.limit is not None:
+        print("Limited preview complete; session labels and data/REPORT.md were not changed.")
+        return
     valid, totals, hands = aggregate(iter_real_frames(RAW))
     synth_frames, synth_counts = tally_synthetic()
     train_below = sum(1 for c in synth_counts.values() if c < TARGET_PER_CLASS)

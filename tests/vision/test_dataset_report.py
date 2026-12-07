@@ -75,6 +75,20 @@ def test_successful_label_refresh_replaces_previous_file(tmp_path, monkeypatch):
     assert json.loads(labels.read_text(encoding="utf-8"))["frames_valid"] == 1
 
 
+def test_limited_preview_preserves_full_session_labels_and_report(tmp_path, monkeypatch):
+    _session, labels = setup_session(tmp_path, monkeypatch)
+    report_path = tmp_path / "data" / "REPORT.md"
+    report_path.parent.mkdir()
+    report_path.write_text("previous report", encoding="utf-8")
+    monkeypatch.setattr(dataset_report, "REPO", tmp_path)
+    monkeypatch.setattr(sys, "argv", ["dataset_report.py", "--limit", "1"])
+
+    dataset_report.main()
+
+    assert labels.read_text(encoding="utf-8") == '{"previous": true}'
+    assert report_path.read_text(encoding="utf-8") == "previous report"
+
+
 @pytest.mark.parametrize("limit", ["0", "-1", "not-a-number"])
 def test_invalid_frame_limit_does_not_replace_session_labels(tmp_path, monkeypatch, limit):
     _session, labels = setup_session(tmp_path, monkeypatch)
